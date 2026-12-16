@@ -1,0 +1,7 @@
+{
+  "name": "lvw-musictag-js",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node parity.test.mjs ../release/lvw-musictag.onnx" },
+  "devDependencies": { "onnxruntime-web": "1.31.1" }
+}

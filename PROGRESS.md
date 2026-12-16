@@ -1,0 +1,46 @@
+# Progress
+
+## 2026-12-16, setup
+
+- HOUSE-RULES.md (/Volumes/SDrive/ml-lab/prompts/) does not exist. Following the sibling ml-lab projects instead:
+  everything on SDrive, train on the M4, PROGRESS.md, open-source checklist files, publish with honest scores.
+- Servers on 2026-12-16: FMA (os.unil.ch) 503, MTG-Jamendo CDN + essentia.upf.edu 503, Beatport previews 404,
+  Zenodo 403. Working: files.freemusicarchive.org (full FMA tracks), cp.jku.at GiantSteps backup, HF mirrors.
+- Licences:
+  - FMA audio: kept only tracks whose `license_url` is creativecommons.org/licenses/by/* or publicdomain/zero/*
+    (7,282 tracks, 30 s to 15 min, ~499 h). Dropped SA, ND, NC, PD mark and "Sound Recording Common Law".
+  - FMA metadata (genres, credits): CC BY 4.0.
+  - MTG-Jamendo: metadata CC BY-NC-SA 4.0 and the dataset as a whole is non-commercial research only
+    (README). Evaluation only: no MTG audio or labels in training, prompt choice on validation, test touched once.
+    Audio from the rkstgr/mtg-jamendo HF mirror (its Apache-2.0 card is wrong; upstream terms apply).
+  - GiantSteps tempo/key annotations CC BY-SA 4.0, audio Beatport previews: evaluation only, never redistributed.
+- Gate definitions fixed before seeing any numbers:
+  - Tempo: GiantSteps tempo, annotations_v2 (Schreiber & Müller 2018 corrections) for the gate; v1 also reported.
+    Acc1 = within 4% of the reference. Baseline: librosa.beat.beat_track defaults on librosa.load defaults.
+  - Key: GiantSteps key (604), MIREX weighted score (1 / 0.5 fifth / 0.3 relative / 0.2 parallel).
+  - Mood: MTG-Jamendo moodtheme split-0 test, macro ROC-AUC over the 56 tags.
+
+## 2026-12-16 afternoon: app integrations (stopped at the usage limit)
+
+Done (tested with a random-weight checkpoint, not trained yet):
+- `export.py`: ONNX (checked against PyTorch), safetensors, float16 BN-folded `lvw-musictag.bin` for Go, labels.json.
+- `js/musictag.ts`: shared browser module (front end matches features.py to 1e-6, crops, decode, fetchVerified, createSession, beatGrid). `node js/parity.test.mjs <onnx>` passes (ORT-web vs PyTorch 5e-5). Pure-JS forward was 5 s/song: dropped.
+- `scripts/js_fixture.py [ckpt]` writes tests/parity/ (deterministic signal). Rerun with the trained ckpt and copy expected.json + .bin into needle.
+- needle: scratchpad clone, branch `musictag` (uncommitted): musictag/ pure-Go port (parity test passes, ~0.7 s/file), `needle analyze`, analysis table, `list --mood/--key/--bpm`. Embedded .bin is RANDOM: replace before pushing.
+- vinyl-shelf: branch `musictag`, 3 local commits (music-metadata 13 typecheck fix for broken main, feature, module tweak). Unit tests 27/27. MODEL_SHA256 placeholder `@MODEL_SHA256@` must be set after HF upload. e2e test with routed model still to write.
+- bumva: branch `beat-snap`, 1 local commit; uses transformers.js's own onnxruntime-web (1.31.0-dev, pinned explicitly) so no second wasm. Same MODEL_SHA256 placeholder.
+- Scratch clones live in /private/tmp/claude-501/s/506899229978/scratchpad/{needle,vinyl-shelf,bumva}: they may be wiped by a reboot. Nothing pushed.
+
+Background (my processes; check `logs/`):
+- prep chain fma (task b6l7uvovj) ~2,140/7,144; gs-mtg-key prep ~1,270/1,486.
+- CLAP2-large MTG validation restarted with seeked crop decoding (`logs/clap-mtg-val.log`).
+- MTG test-split student crops cache (`logs/mtg-test-crops.log`, data/mtg-eval/*.npy) for a fast mood gate.
+
+Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop rule) → train.py pack/run (set mood_mu/sd) → evaluate gates once → export → set hashes in the 3 apps → PRs, GitHub repo, HF card with data-licence table, memory note.
+
+## 2026-12-16 evening
+- HOUSE-RULES.md arrived (pasted by the user). Plan sent for the one-time OK; waiting before training.
+- Prep finished: FMA 7,144 tracks (2 rejected), GS MTG key 1,486, GS tempo 664, GS key 604.
+- CLAP2-large zero-shot mood/theme on MTG validation (n=3,802, 56 tags): macro ROC-AUC 0.7025 (worst uplifting 0.48, best trailer 0.96). Below the 0.75 gate.
+- MTG test-split student crops cached: 4,231 tracks in data/mtg-eval/.
+- FMA CC BY metadata as permissive mood labels: 221 of 7,282 tracks carry an MTG mood word in their tags; echonest valence/energy covers 342. Too few to train on.

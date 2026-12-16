@@ -1,0 +1,12 @@
+.venv/
+.cache/
+__pycache__/
+._*
+.DS_Store
+raw/
+data/
+runs/
+logs/
+artifacts/export/
+js/node_modules/
+tests/parity/*.f32
