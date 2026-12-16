@@ -44,3 +44,12 @@ Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop 
 - CLAP2-large zero-shot mood/theme on MTG validation (n=3,802, 56 tags): macro ROC-AUC 0.7025 (worst uplifting 0.48, best trailer 0.96). Below the 0.75 gate.
 - MTG test-split student crops cached: 4,231 tracks in data/mtg-eval/.
 - FMA CC BY metadata as permissive mood labels: 221 of 7,282 tracks carry an MTG mood word in their tags; echonest valence/energy covers 342. Too few to train on.
+
+## 2026-12-16 21:50, plan OK
+- The user OK'd the plan and chose option 1: per-tag caption choice on the MTG-Jamendo validation split
+  (`clap.py prompts validation` -> data/prompts.json; 9 candidate caption sets per tag). Test split scored once.
+- The user asked to start the heavy work (CLAP crops, synth, training) only after lvw-decrackle and lvw-coversr
+  have finished. Waiting for both: signal = Gitguy268/lvw-decrackle and Gitguy268/lvw-coversr exist on GitHub
+  and no process runs from either folder.
+- Done meanwhile (no compute): git repo (core.fileMode false), run.sh stages data/baseline/train/eval/export/publish,
+  scripts/fetch_gs.sh, evaluate.py renamed eval.py, clap.py `prompts` command and cached MTG embeddings.
