@@ -54,3 +54,24 @@ Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop 
 - Done meanwhile (no compute): git repo (core.fileMode false), run.sh stages data/baseline/train/eval/export/publish,
   scripts/fetch_gs.sh, evaluate.py renamed eval.py, clap.py `prompts` command and cached MTG embeddings.
 - 2026-12-17 ~09:00: paused at the user's request; the watcher is stopped. Resume only when the user says so.
+
+## 2026-12-17, resumed: ready for the owner's own run (no publishing)
+- The owner resumed the project and asked for commands to train and export locally. Nothing is to be
+  published automatically: the `publish` stage is removed from run.sh, no HF upload, no GitHub repo, no app PRs.
+  Results stay on SDrive (runs/, artifacts/, $OUT). This overrides house-rules steps 7-8 for now.
+- LvW-DeCrackle and LvW-CoverSR are both published (2026-12-17); no process runs from either folder.
+- export.py now writes ONNX fp32 / fp16 / int8 (static QDQ, calibrated on 64 FMA training crops), OpenVINO IR
+  (fp16 weights), MLX (mlx_musictag.py + safetensors), GGUF (weights container: llama.cpp has no graph for this
+  CNN; read with mlx_musictag.load_gguf), safetensors and the Go .bin, and checks each against PyTorch on 16 real
+  FMA crops -> $OUT/parity.json. CoreML / TFLite not made (no target app uses them).
+- train.py: mood_mu / mood_sd now set from the training tracks' CLAP2 crop embeddings (were left at 0/1);
+  synthetic clips are required (it used to skip them silently); float64 batches broke MPS (fixed);
+  validation split is never empty.
+- run.sh: `all` = data baseline train eval export; train re-packs only when clap.jsonl is newer than index.json;
+  synth only re-made when it holds fewer than 12000 clips; fetch_gs.sh no longer re-downloads GiantSteps audio.
+- Smoke chain (deleted afterwards, test sets not scored): CLAP2 crops 0.53 tracks/s (87 tracks kept, real work);
+  synth 200 clips in 3.6 s; 200 training steps on 87 tracks in 52 s (0.26 s/step), peak memory 4.4 GB;
+  export of that checkpoint: fp32 ONNX, MLX and GGUF match PyTorch to 1e-5; fp16 ONNX and OpenVINO agree on
+  BPM (±4%) and key on 16/16 crops; int8 on 15/16; onnxruntime-web runs all three ONNX files (93-122 ms per song).
+- Estimated full run (from the rates above): CLAP crops ~3.7 h, MTG caption choice ~1 h (not measured),
+  30000 steps ~2.2 h, plus pack, teacher labels and baselines.

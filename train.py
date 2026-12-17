@@ -114,24 +114,29 @@ def run(name, steps=int(os.environ.get('STEPS', 30000)), bs=64):
     if not os.path.exists(labf): json.dump(make_labels(list(idx)), open(labf, 'w'))
     lab = json.load(open(labf))
     arts = sorted({v['artist'] for v in lab.values()}); random.Random(0).shuffle(arts)
-    va_art = set(arts[:len(arts) // 20])
+    va_art = set(arts[:max(1, len(arts) // 20)])
     tr = [i for i in lab if lab[i]['artist'] not in va_art]; va = [i for i in lab if lab[i]['artist'] in va_art]
     print('tracks', len(tr), len(va), 'tempo labels', sum(bool(lab[i]['bpm']) for i in tr),
           'key labels', sum(lab[i]['key'] is not None for i in tr), flush=True)
-    sets = [Crops(tr, lab, True, steps * bs)]
-    if os.path.exists('data/synth/labels.json'): sets.append(Synth(steps * bs // 4))
+    assert os.path.exists('data/synth/labels.json'), 'synthetic key/tempo clips missing: run python synth.py 12000'
+    sets = [Crops(tr, lab, True, steps * bs), Synth(steps * bs // 4)]
     dl = torch.utils.data.DataLoader(torch.utils.data.ConcatDataset(sets), bs, shuffle=True, num_workers=6,
                                      persistent_workers=True, prefetch_factor=4)
     vdl = torch.utils.data.DataLoader(Crops(va, lab, False, 4096), 256, num_workers=4)
     m = MusicTag().to(DEV)
     import clap
     cm, _, tok = clap.load('large'); m.text.copy_(clap.text_matrix(cm, tok).to(DEV)); del cm
+    # mood z-score: per-caption mean/std of the cosine over the training tracks' CLAP2 crop embeddings, so the
+    # apps' "top moods" are not just the captions with the highest baseline similarity
+    E = torch.from_numpy(np.concatenate([np.load(f'{D}/clap/{i}.npy') for i in tr]).astype(np.float32))
+    c = F.normalize(E, dim=1) @ m.text.cpu().T
+    m.mood_mu.copy_(c.mean(0).to(DEV)); m.mood_sd.copy_(c.std(0).clamp(min=1e-4).to(DEV)); del E, c
     opt = torch.optim.AdamW(m.parameters(), 2e-3, weight_decay=1e-2)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps, pct_start=.05)
     best, t0 = -1, time.time()
     log = open(f'runs/{name}/log.jsonl', 'a')
     for step, (x, bpm, key, gen, gm, emb, em) in enumerate(dl, 1):
-        x, bpm, key, gen, gm, emb, em = (v.to(DEV).float() if v.dtype.is_floating_point else v.to(DEV)
+        x, bpm, key, gen, gm, emb, em = (v.float().to(DEV) if v.dtype.is_floating_point else v.to(DEV)
                                          for v in (x, bpm, key, gen, gm, emb, em))
         m.train()
         tl, kl, ml, gl, e = m(x)
@@ -161,7 +166,7 @@ def validate(m, vdl):
     m.eval(); ta, kc, kn, tn, cos = 0, 0, 0, 0, []
     for x, bpm, key, gen, gm, emb, em in vdl:
         tl, kl, ml, gl, e = m(x.to(DEV))
-        bpm, key = bpm.to(DEV), key.to(DEV)
+        bpm, key = bpm.float().to(DEV), key.to(DEV)  # collate makes float64; MPS has none
         tm = bpm > 0
         ta += ((bpm_of(tl[tm]) - bpm[tm]).abs() <= .04 * bpm[tm]).sum().item(); tn += tm.sum().item()
         km = key >= 0

@@ -1,6 +1,8 @@
 #!/bin/bash
-# bash run.sh <stage>   stages: data baseline train eval export publish (each can be re-run; most resume)
+# bash run.sh <stage>   stages: data baseline train eval export, or all (= every stage in order; each can be re-run)
+# Nothing here uploads anything: results stay in runs/ and $OUT (default artifacts/export) on this drive.
 set -euo pipefail; cd "$(dirname "$0")"; source env.sh; mkdir -p logs artifacts runs
+OUT="${OUT:-artifacts/export}"
 lists() {
   for s in gs-tempo gs-key gs-mtg-key fma; do d=raw/$s/audio; [ $s = fma ] && d=raw/fma-audio
     ls $d/*.mp3 | awk '{n=$0; sub(".*/","",n); sub(".mp3$","",n); print n"\t"$0}' > data/lists/$s.tsv; done; }
@@ -13,18 +15,18 @@ data)  # downloads, spectrograms + DSP features, teacher labels, CLAP2 crop embe
   for s in gs-tempo gs-key gs-mtg-key fma; do JOBS=6 python -u prep.py $s data/lists/$s.tsv; done
   python clap.py prompts validation   # per-tag caption choice on MTG validation (eval-only data, user decision 2026-12-16)
   python clap.py crops fma
-  python synth.py 12000 ;;
+  python -c "import json,sys; sys.exit(len(json.load(open('data/synth/labels.json'))) < 12000)" 2>/dev/null || python synth.py 12000 ;;
 baseline)  # gate baselines and teacher scores, before any training
   python eval_librosa.py; python gs.py
   python labels.py tempo-eval gs-tempo; python labels.py key-eval gs-key; python labels.py key-eval gs-mtg-key
   python clap.py mtg validation ;;
-train)
-  python train.py pack
+train)  # re-pack (and re-label) only when the CLAP crop set changed since the last pack
+  [ data/fma/index.json -nt data/fma/clap.jsonl ] || { rm -f data/fma/labels.json; python train.py pack; }
   /usr/bin/time -l python -u train.py run main 2> logs/train-time.txt ;;
 eval) python eval.py runs/main/best.pt gates ;;
-export)
-  python export.py runs/main/best.pt artifacts/export
-  python scripts/js_fixture.py runs/main/best.pt && node js/parity.test.mjs artifacts/export/lvw-musictag.onnx ;;
-publish) python scripts/publish.py ;;
+export)  # ONNX fp32/fp16/int8, OpenVINO, MLX, GGUF, safetensors, Go .bin; parity report in $OUT/parity.json
+  python export.py runs/main/best.pt "$OUT"
+  python scripts/js_fixture.py runs/main/best.pt && node js/parity.test.mjs "$OUT/lvw-musictag.onnx" ;;
+all) for s in data baseline train eval export; do echo "== $s $(date)"; bash "$0" $s; done ;;
 *) sed -n 2p "$0"; exit 1 ;;
 esac
