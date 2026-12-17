@@ -53,3 +53,4 @@ Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop 
   and no process runs from either folder.
 - Done meanwhile (no compute): git repo (core.fileMode false), run.sh stages data/baseline/train/eval/export/publish,
   scripts/fetch_gs.sh, evaluate.py renamed eval.py, clap.py `prompts` command and cached MTG embeddings.
+- 2026-12-17 ~09:00: paused at the user's request; the watcher is stopped. Resume only when the user says so.
