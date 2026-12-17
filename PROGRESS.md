@@ -75,3 +75,6 @@ Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop 
   BPM (±4%) and key on 16/16 crops; int8 on 15/16; onnxruntime-web runs all three ONNX files (93-122 ms per song).
 - Estimated full run (from the rates above): CLAP crops ~3.7 h, MTG caption choice ~1 h (not measured),
   30000 steps ~2.2 h, plus pack, teacher labels and baselines.
+- `clap.py prompts validation` + `clap.py mtg validation` tested on a 200-track copy in the scratchpad
+  (3.3 min, so ~1 h for 3,802; nothing written under data/). Every tag has >= 23 positives in the full split.
+- Handed over 2026-12-17: the owner runs `caffeinate -i bash run.sh all 2>&1 | tee logs/all.log`.
