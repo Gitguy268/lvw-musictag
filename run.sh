@@ -22,7 +22,7 @@ baseline)  # gate baselines and teacher scores, before any training
   python clap.py mtg validation ;;
 train)  # re-pack (and re-label) only when the CLAP crop set changed since the last pack
   [ data/fma/index.json -nt data/fma/clap.jsonl ] || { rm -f data/fma/labels.json; python train.py pack; }
-  /usr/bin/time -l python -u train.py run main 2> logs/train-time.txt ;;
+  /usr/bin/time -l python -u train.py run main 2> >(tee logs/train-time.txt >&2) ;;
 eval) python eval.py runs/main/best.pt gates ;;
 export)  # ONNX fp32/fp16/int8, OpenVINO, MLX, GGUF, safetensors, Go .bin; parity report in $OUT/parity.json
   python export.py runs/main/best.pt "$OUT"
