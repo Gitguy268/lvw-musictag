@@ -9,9 +9,9 @@ Augmentation adjusts labels: time-stretch by r multiplies the tempo, a shift of 
 rotates the key.
 """
 import json, math, os, random, sys, time
-import numpy as np, pandas as pd, torch, torch.nn.functional as F
+import numpy as np, torch, torch.nn.functional as F
 import labels as L, tags
-from model import MusicTag, NBINS, NFRAMES, BPM_MIN, N_BPM, bpm_of
+from model import MusicTag, NBINS, NFRAMES, BPM_MIN, N_BPM, EMB, bpm_of
 
 D = 'data/fma'
 CROP_FR = 256  # 10.24 s at 25 fps, same grid as clap.py
@@ -32,6 +32,7 @@ def pack():
 
 
 def make_labels(ids):
+    import pandas as pd
     g = pd.read_csv('raw/fma/metadata/genres.csv', index_col=0)
     man = {str(r['id']): r for r in map(json.loads, open('data/fma_manifest.jsonl'))}
     out = {}
@@ -51,6 +52,16 @@ class Crops(torch.utils.data.Dataset):
         self.ids, self.lab, self.aug, self.n = ids, lab, aug, n
         self.idx = json.load(open(f'{D}/index.json'))
         self.frames = None
+        # Share the original fp16 targets so workers don't reopen a drive file for every crop.
+        self.emb = torch.empty((sum(len(lab[i]['clapk']) for i in ids), EMB), dtype=torch.float16).share_memory_()
+        self.offset = {}
+        start = 0
+        for i in ids:
+            e = np.load(f'{D}/clap/{i}.npy')
+            assert e.shape == (len(lab[i]['clapk']), EMB) and e.dtype == np.float16, i
+            self.offset[i] = start
+            self.emb[start:start + len(e)].copy_(torch.from_numpy(e))
+            start += len(e)
 
     def __len__(self): return self.n
 
@@ -71,7 +82,7 @@ class Crops(torch.utils.data.Dataset):
         if src != CROP_FR:
             t = np.linspace(0, src - 1, CROP_FR)
             i0 = np.floor(t).astype(int); i1 = np.minimum(i0 + 1, src - 1); f = (t - i0)[None]
-            x = x[:, i0] * (1 - f) + x[:, i1] * f
+            x = (x[:, i0] * (1 - f) + x[:, i1] * f).astype(np.float32)
         if s:
             x = np.roll(x, 2 * s, 0)
             if s > 0: x[:2 * s] = 0
@@ -80,8 +91,8 @@ class Crops(torch.utils.data.Dataset):
         if not BPM_MIN <= bpm <= BPM_MIN + N_BPM - 1: bpm = -1.0
         key = -100 if lab['key'] is None else (lab['key'] % 12 + s) % 12 + 12 * (lab['key'] // 12)
         gen = np.zeros(16, np.float32); gen[lab['genres']] = 1
-        emb = np.load(f'{D}/clap/{i}.npy', mmap_mode='r')[c].astype(np.float32)
-        return torch.from_numpy(x[None]), bpm, key, gen, float(bool(lab['genres'])), torch.from_numpy(emb), 1.0
+        emb = self.emb[self.offset[i] + c].float()
+        return torch.from_numpy(x[None]), bpm, key, gen, float(bool(lab['genres'])), emb, 1.0
 
 
 class Synth(torch.utils.data.Dataset):
@@ -120,17 +131,18 @@ def run(name, steps=int(os.environ.get('STEPS', 30000)), bs=64):
           'key labels', sum(lab[i]['key'] is not None for i in tr), flush=True)
     assert os.path.exists('data/synth/labels.json'), 'synthetic key/tempo clips missing: run python synth.py 12000'
     sets = [Crops(tr, lab, True, steps * bs), Synth(steps * bs // 4)]
-    dl = torch.utils.data.DataLoader(torch.utils.data.ConcatDataset(sets), bs, shuffle=True, num_workers=6,
-                                     persistent_workers=True, prefetch_factor=4)
-    vdl = torch.utils.data.DataLoader(Crops(va, lab, False, 4096), 256, num_workers=4)
+    dl = torch.utils.data.DataLoader(torch.utils.data.ConcatDataset(sets), bs, shuffle=True, num_workers=2,
+                                     persistent_workers=True)
+    vdl = torch.utils.data.DataLoader(Crops(va, lab, False, 4096), 256)
     m = MusicTag().to(DEV)
     import clap
     cm, _, tok = clap.load('large'); m.text.copy_(clap.text_matrix(cm, tok).to(DEV)); del cm
     # mood z-score: per-caption mean/std of the cosine over the training tracks' CLAP2 crop embeddings, so the
     # apps' "top moods" are not just the captions with the highest baseline similarity
-    E = torch.from_numpy(np.concatenate([np.load(f'{D}/clap/{i}.npy') for i in tr]).astype(np.float32))
-    c = F.normalize(E, dim=1) @ m.text.cpu().T
-    m.mood_mu.copy_(c.mean(0).to(DEV)); m.mood_sd.copy_(c.std(0).clamp(min=1e-4).to(DEV)); del E, c
+    if DEV == 'mps': torch.mps.empty_cache()
+    text = m.text.cpu().T
+    c = torch.cat([F.normalize(e.float(), dim=1) @ text for e in sets[0].emb.split(4096)])
+    m.mood_mu.copy_(c.mean(0).to(DEV)); m.mood_sd.copy_(c.std(0).clamp(min=1e-4).to(DEV)); del c
     opt = torch.optim.AdamW(m.parameters(), 2e-3, weight_decay=1e-2)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps, pct_start=.05)
     best, t0 = -1, time.time()

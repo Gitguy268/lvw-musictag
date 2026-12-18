@@ -104,7 +104,7 @@ type Session = import('onnxruntime-web/wasm').InferenceSession;
 // The model and the onnxruntime-web runtime are downloaded on first use and checked against these hashes.
 export const MODEL_URL =
   'https://huggingface.co/Lucasgitguy-co/LvW-MusicTag/resolve/main/lvw-musictag.onnx';
-export const MODEL_SHA256 = '@MODEL_SHA256@';
+export const MODEL_SHA256 = 'e0ba4f360451fc896d9df7185fa7727d66c72e675760f323814c498a3a2d80c3';
 export const WASM_URL =
   'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm';
 export const WASM_SHA256 = '4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d';

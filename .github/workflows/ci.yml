@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Scripts compile
+        run: python -m py_compile *.py scripts/*.py
+
+      - name: Credits cover every training song
+        run: python -c "import csv; r=list(csv.DictReader(open('CREDITS.csv'))); assert len(r)==7282 and all(x['artist'] and x['licence_url'] for x in r); print(len(r))"

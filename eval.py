@@ -46,7 +46,9 @@ def specs(name):
 def tempo_key(m, tname, kname, trefs, krefs):
     out = {}
     if trefs:
-        sp = specs(tname); ids = sorted(i for i in trefs if i in sp)
+        sp = specs(tname)
+        ids = sorted(set(sp).intersection(*trefs.values()))
+        if not ids: raise ValueError(f'No matching tempo tracks for {tname}')
         est = {i: predict(m, np.load(sp[i]).astype(np.float32))['bpm'] for i in ids}
         for v, r in trefs.items():
             out[f'tempo_acc1_{v}'] = gs.acc1([est[i] for i in ids], [r[i] for i in ids])

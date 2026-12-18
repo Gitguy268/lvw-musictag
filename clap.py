@@ -103,9 +103,16 @@ def even_starts(dur, n=6):
 
 def prefetch(fn, items, workers=6):
     """fn over items in order, decoded ahead on threads (ffmpeg runs outside the GIL)."""
+    from collections import deque
     from concurrent.futures import ThreadPoolExecutor
+    items, q = iter(items), deque()
     with ThreadPoolExecutor(workers) as ex:
-        yield from ex.map(fn, items)
+        while True:
+            for x in items:  # at most 8 results wait in memory (ex.map keeps all of them: 17 GB on 2026-12-17)
+                q.append(ex.submit(fn, x))
+                if len(q) >= 8: break
+            if not q: return
+            yield q.popleft().result()
 
 
 def even_crops(y, n=6):
@@ -158,11 +165,13 @@ if __name__ == '__main__':
         MAXK = 12
         done = set(json.loads(l)['id'] for l in open(f'data/{arg}/clap.jsonl')) if os.path.exists(f'data/{arg}/clap.jsonl') else set()
         paths = dict(l.rstrip('\n').split('\t') for l in open(f'data/lists/{arg}.tsv'))
-        todo = [r['id'] for r in map(json.loads, open(f'data/{arg}/prep.jsonl')) if 'err' not in r and r['id'] not in done]
+        sec = {r['id']: r['sec'] for r in map(json.loads, open(f'data/{arg}/prep.jsonl')) if 'err' not in r}
+        todo = [i for i in sec if i not in done]
         os.makedirs(f'data/{arg}/clap', exist_ok=True)
         with open(f'data/{arg}/clap.jsonl', 'a') as log:
             def load_fma(i):
-                d = duration(paths[i]); off = max(0.0, (d - 360) / 2); K = int(min(d, 360) // CROP)
+                # prep.py's decoded length; the header lies for damaged files (61480: 246 s claimed, 55 s decodes)
+                d = sec[i] if sec[i] < 360 else duration(paths[i]); off = max(0.0, (d - 360) / 2); K = int(min(d, 360) // CROP)
                 ks = sorted(set(np.linspace(0, K - 1, min(K, MAXK)).round().astype(int).tolist())) if K else []
                 clips = crops_at(paths[i], [off + k * CROP for k in ks])
                 return ks[:len(clips)], inputs(pre, clips)

@@ -1,0 +1,28 @@
+LvW-MusicTag
+Copyright 2026 Lucas Van De Weerd
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Training data
+  Free Music Archive audio and metadata via the FMA dataset (Defferrard, Benzi, Vandergheynst and
+  Bresson, "FMA: A Dataset for Music Analysis", ISMIR 2017; metadata CC BY 4.0). Only tracks under
+  CC BY or CC0 were used: 7,282 songs, each credited in CREDITS.csv with its licence. The audio is
+  not in this repository.
+  12,000 synthetic clips made by synth.py (no third-party audio).
+
+Teacher
+  CLAP2-large (laion/clap2-large-audioxl-s1B), Apache-2.0: audio embeddings the mood/theme head
+  was distilled from, and text embeddings of the tag captions.
+
+Evaluation only (not redistributed, not used for training)
+  MTG-Jamendo moodtheme (metadata CC BY-NC-SA 4.0, research only): the validation split chose the
+  caption per tag; the test split was scored once.
+  GiantSteps tempo and key (annotations CC BY-SA 4.0, audio Beatport previews).
+
+Libraries
+  PyTorch (BSD-3-Clause), NumPy and SciPy (BSD-3-Clause), librosa (ISC), numba (BSD-2-Clause),
+  pandas (BSD-3-Clause), scikit-learn (BSD-3-Clause), open_clip (MIT), soundfile and soxr
+  (BSD-3-Clause / LGPL-2.1, used as libraries), ONNX and ONNX Runtime (Apache-2.0 / MIT),
+  onnxruntime-web (MIT), OpenVINO (Apache-2.0), MLX (MIT), gguf (MIT), safetensors (Apache-2.0).
+  ffmpeg is called as a separate program to decode audio.
+
+This project is not affiliated with the Free Music Archive, MTG, Jamendo, Beatport, LAION or any artist.

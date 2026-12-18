@@ -114,7 +114,8 @@ def openvino_ir(out):
 
 def run_openvino(out, x):
     import openvino as ov
-    c = ov.Core().compile_model(f'{out}/openvino/lvw-musictag.xml', 'CPU')
+    # FP16 arithmetic can overflow the embedding norm on Apple silicon. Keep FP16 weights.
+    c = ov.Core().compile_model(f'{out}/openvino/lvw-musictag.xml', 'CPU', {'INFERENCE_PRECISION_HINT': 'f32'})
     r = c(x)
     return [r[c.output(n)] for n in ('tempo', 'key', 'mood', 'genre', 'embedding')]
 
@@ -163,6 +164,7 @@ if __name__ == '__main__':
     rep['sizes_bytes'] = {f: size(f'{out}/{f}') for f in sorted(os.listdir(out)) if f != 'parity.json'}
     rep['sizes_bytes']['openvino'] = size(f'{out}/openvino/*')
     rep['ckpt'], rep['n_crops'] = ckpt, len(xn)
+    rep['openvino_inference_precision_hint'] = 'f32'
     json.dump(rep, open(f'{out}/parity.json', 'w'), indent=1)
     for k, v in rep.items():
         if isinstance(v, dict) and 'ok' in v:

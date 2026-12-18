@@ -11,3 +11,5 @@ artifacts/export/
 js/node_modules/
 tests/parity/*.f32
 app-patches/
+artifacts/export-*/
+hf/stage/

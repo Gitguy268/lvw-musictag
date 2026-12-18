@@ -78,3 +78,18 @@ Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop 
 - `clap.py prompts validation` + `clap.py mtg validation` tested on a 200-track copy in the scratchpad
   (3.3 min, so ~1 h for 3,802; nothing written under data/). Every tag has >= 23 positives in the full split.
 - Handed over 2026-12-17: the owner runs `caffeinate -i bash run.sh all 2>&1 | tee logs/all.log`.
+
+## 2026-12-17, training complete on SDrive
+
+- Finished all 30,000 steps (91 min in the training loop, batch 64). Used 6,512 training tracks, 630 validation tracks split by artist, and 12,000 synthetic clips. Two workers shared the original 79,113 FP16 crop targets. Checked 256 samples against the original loader in FP32.
+- All 15 validation records are in runs/main/log.jsonl. Best score 3.4451 at step 22,000 (runs/main/best.pt), final checkpoint runs/main/last.pt. Both loaded with finite weights.
+- See artifacts/gates.json for the corrected results. The initial evaluation in logs/all.log matched annotation versions against track IDs and skipped tempo. Fixed eval.py and scored tempo only. GiantSteps v2 Acc1 was 69.13% on 664 tracks (librosa 36.30%). Key MIREX was 0.6510 on 604. Mood macro ROC-AUC was 0.7065 on 4,231 test tracks, below the 0.75 target. Key and mood were scored once.
+- Verified artifacts/export/model.safetensors exactly matches best.pt. All six format checks on 16 crops and the JS parity test passed (artifacts/export/parity.json and logs/export-verified.log). For OpenVINO on this Mac, set INFERENCE_PRECISION_HINT=f32 with the compressed FP16 weights. Default FP16 computation gave invalid embeddings. No publishing.
+- Gate: **FAIL**. Tempo passes (0.691, needed librosa + 10 points = 0.463); key misses (0.651, needed 0.70); mood misses
+  (0.706, needed 0.75). Model size 9.25 MB passes (limit 10 MB). Speed in a real browser not measured.
+- clap.py now takes a song's length from prep.jsonl: 13 FMA files have wrong lengths in their headers, and one (61480)
+  stopped the run. prefetch() holds at most 8 songs in memory.
+
+## 2026-12-18, published on request
+
+HF Lucasgitguy-co/LvW-MusicTag (Apache-2.0, gate FAILED on the card), GitHub Gitguy268/lvw-musictag. CREDITS.csv credits the 7,282 FMA training songs. js/musictag.ts now has the real MODEL_SHA256 (e0ba4f36...). App branches (needle, vinyl-shelf, bumva) not pushed.

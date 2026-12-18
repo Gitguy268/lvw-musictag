@@ -6,4 +6,5 @@ export PATH="$D/.venv/bin:$PATH"
 export NUMBA_CACHE_DIR="$HOME/.cache/numba-lvw-musictag"
 # TMPDIR stays on the Mac: exFAT has no unix sockets, which torch_shm_manager needs
 # HF_HOME moved, so point at the user's existing login token
-[ -z "${HF_TOKEN:-}" ] && [ -f "$HOME/.cache/huggingface/token" ] && export HF_TOKEN="$(cat "$HOME/.cache/huggingface/token")"
+# an if, not &&: under set -e a false test as the last line of a sourced file ends the script
+if [ -z "${HF_TOKEN:-}" ] && [ -f "$HOME/.cache/huggingface/token" ]; then export HF_TOKEN="$(cat "$HOME/.cache/huggingface/token")"; fi
