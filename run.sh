@@ -1,5 +1,5 @@
 #!/bin/bash
-# bash run.sh <stage>   stages: data baseline train eval export, or all (= every stage in order; each can be re-run)
+# bash run.sh <stage>   stages: data baseline train key eval export, or all (= every stage in order; each can be re-run)
 # Nothing here uploads anything: results stay in runs/ and $OUT (default artifacts/export) on this drive.
 set -euo pipefail; cd "$(dirname "$0")"; source env.sh; mkdir -p logs artifacts runs
 OUT="${OUT:-artifacts/export}"
@@ -23,10 +23,12 @@ baseline)  # gate baselines and teacher scores, before any training
 train)  # re-pack (and re-label) only when the CLAP crop set changed since the last pack
   [ data/fma/index.json -nt data/fma/clap.jsonl ] || { rm -f data/fma/labels.json; python train.py pack; }
   /usr/bin/time -l python -u train.py run main 2> >(tee logs/train-time.txt >&2) ;;
-eval) python eval.py runs/main/best.pt gates ;;
+key)  # v2: relabel keys with the v1 model, retrain only the key branch, compare on the dev set
+  python -u train.py relabel; python -u train.py key key2; python scripts/key_dev.py runs/main/best.pt runs/key2/best.pt ;;
+eval) python eval.py "${CKPT:-runs/main/best.pt}" gates ;;
 export)  # ONNX fp32/fp16/int8, OpenVINO, MLX, GGUF, safetensors, Go .bin; parity report in $OUT/parity.json
-  python export.py runs/main/best.pt "$OUT"
-  python scripts/js_fixture.py runs/main/best.pt && node js/parity.test.mjs "$OUT/lvw-musictag.onnx" ;;
+  python export.py "${CKPT:-runs/main/best.pt}" "$OUT"
+  python scripts/js_fixture.py "${CKPT:-runs/main/best.pt}" && node js/parity.test.mjs "$OUT/lvw-musictag.onnx" ;;
 all) for s in data baseline train eval export; do echo "== $s $(date)"; bash "$0" $s; done ;;
 *) sed -n 2p "$0"; exit 1 ;;
 esac

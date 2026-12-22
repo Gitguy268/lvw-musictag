@@ -93,3 +93,20 @@ Next: CLAP val result → `clap.py crops fma` → synth 12000 + probe_key (stop 
 ## 2026-12-18, published on request
 
 HF Lucasgitguy-co/LvW-MusicTag (Apache-2.0, gate FAILED on the card), GitHub Gitguy268/lvw-musictag. CREDITS.csv credits the 7,282 FMA training songs. js/musictag.ts now has the real MODEL_SHA256 (e0ba4f36...). App branches (needle, vinyl-shelf, bumva) not pushed.
+
+## 2026-12-22, key retrain (rule written before training)
+
+Dev probe (GiantSteps MTG key, n=1,159, MIREX): released model 0.620 with the 4 gate crops. With 16 crops plus
+transposed copies its most confident 50% scores 0.756; the DSP key teacher scored 0.648 on the 30% it labelled.
+So the released model relabels the FMA songs (`train.py relabel`, most confident 50% -> data/fma/labels_key2.json)
+and only the key branch (k2d, key) is trained again from runs/main/best.pt (`train.py key key2`, 10,000 steps).
+Everything else is frozen, so tempo, mood, genre and embedding must stay bit-identical.
+Rule: final step only, no checkpoint picking. Publish only if dev MIREX (same 4 crops) beats 0.620 and the paired
+bootstrap 95% interval of the difference is above 0. Then the key test set is scored once (its second use, to be
+said on the card). Otherwise nothing is published.
+
+Result: relabelling kept 3,571 of 7,142 songs (confidence cut 0.45). 10,000 steps in 6 minutes. Dev MIREX 0.6204 -> 0.6565,
+paired bootstrap 95% interval +0.0192 to +0.0536: **PASS**. Key test set, scored once for v2: 0.6510 -> 0.6863, still under
+the 0.70 gate. Tempo, mood, genre and embedding are bit-identical in the FP32 ONNX (20 dev tracks). Export in
+artifacts/export-key2, parity passed for all formats. Published on HF as v2 (v1 kept under the tag `v1`).
+Rebuild: `bash run.sh key`, then `CKPT=runs/key2/best.pt OUT=artifacts/export-key2 bash run.sh export`.

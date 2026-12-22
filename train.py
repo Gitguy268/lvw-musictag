@@ -2,6 +2,8 @@
 
 python train.py pack            data/fma/frames.npy [frames, 160] float16 + data/fma/index.json
 python train.py run <name>      runs/<name>/{best.pt, log.jsonl}
+python train.py relabel         key labels from runs/main/best.pt, most confident half -> data/fma/labels_key2.json
+python train.py key <name>      retrain only the key branch on those labels -> runs/<name>/best.pt (last step)
 
 Targets per 10.24 s crop: tempo (DSP teacher, labelled tracks only), key (DSP teacher), FMA genres (metadata),
 CLAP2 embedding of that crop (mood/theme comes from it through the fixed caption matrix).
@@ -189,6 +191,55 @@ def validate(m, vdl):
     return r
 
 
+@torch.no_grad()
+def relabel():
+    """Key per song from the released model: mean over 16 crops and 5 transpositions, kept for the surer half."""
+    m = MusicTag().to(DEV).eval(); m.load_state_dict(torch.load('runs/main/best.pt', map_location=DEV))
+    lab = json.load(open(f'{D}/labels.json')); idx = json.load(open(f'{D}/index.json'))
+    fr = np.load(f'{D}/frames.npy', mmap_mode='r'); prob = {}
+    for j, i in enumerate(lab, 1):
+        o, n = idx[i]
+        st = np.linspace(int(n * .05), max(int(n * .05), int(n * .95) - NFRAMES), 16).astype(int)
+        x = [np.asarray(fr[o + a:o + min(n, a + NFRAMES)], np.float32).T for a in st]
+        x = torch.from_numpy(np.stack([np.pad(c, ((0, 0), (0, NFRAMES - c.shape[1]))) for c in x])[:, None]).to(DEV)
+        p = 0
+        for s in range(-2, 3):
+            y = torch.roll(x, 2 * s, 2)
+            if s > 0: y[:, :, :2 * s] = 0
+            elif s < 0: y[:, :, 2 * s:] = 0
+            p = p + m(y)[1].softmax(1).mean(0).view(2, 12).roll(-s, 1).flatten() / 5
+        prob[i] = p.cpu().numpy()
+        if j % 500 == 0: print(j, len(lab), flush=True)
+    cut = float(np.median([p.max() for p in prob.values()]))
+    for i, p in prob.items(): lab[i]['key'] = int(p.argmax()) if p.max() >= cut else None
+    json.dump(lab, open(f'{D}/labels_key2.json', 'w'))
+    print('cut', round(cut, 3), 'labelled', sum(v['key'] is not None for v in lab.values()), 'of', len(lab))
+
+
+def run_key(name, steps=int(os.environ.get('STEPS', 10000)), bs=64):
+    os.makedirs(f'runs/{name}', exist_ok=True)
+    lab = {i: v for i, v in json.load(open(f'{D}/labels_key2.json')).items() if v['key'] is not None}
+    m = MusicTag().to(DEV); m.load_state_dict(torch.load('runs/main/best.pt', map_location=DEV))
+    m.requires_grad_(False).eval()  # eval: the frozen batch norms keep their statistics
+    part = [m.k2d, m.key]
+    for q in part: q.requires_grad_(True).train()
+    ps = [p for q in part for p in q.parameters()]
+    dl = torch.utils.data.DataLoader(torch.utils.data.ConcatDataset(
+        [Crops(list(lab), lab, True, steps * bs), Synth(steps * bs // 4)]), bs, shuffle=True, num_workers=3)
+    opt = torch.optim.AdamW(ps, 1e-3, weight_decay=1e-2)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 1e-3, total_steps=steps, pct_start=.05)
+    t0 = time.time()
+    for step, (x, _, key, *_) in enumerate(dl, 1):
+        h = m.stem(m.inorm(x.to(DEV)))
+        loss = F.cross_entropy(m.key(m.k2d(h).mean(3).flatten(1)), key.to(DEV), ignore_index=-100)
+        opt.zero_grad(set_to_none=True); loss.backward(); opt.step(); sched.step()
+        if step % 200 == 0: print(step, f'{time.time() - t0:.0f}s', 'key', round(loss.item(), 3), flush=True)
+        if step >= steps: break
+    torch.save(m.state_dict(), f'runs/{name}/best.pt')
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'pack': pack()
+    elif sys.argv[1] == 'relabel': relabel()
+    elif sys.argv[1] == 'key': run_key(sys.argv[2])
     else: run(sys.argv[2])
