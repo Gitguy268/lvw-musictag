@@ -14,19 +14,21 @@ One small CNN (2.26M parameters, 9.25 MB ONNX) that reads a song and gives its t
 
 ## Results
 
-It failed its release gate: tempo passes, key and mood miss. I set the gate before training and scored each test set once.
+It failed its release gate: tempo passes, key and mood miss. I set the gate before training. Tempo and mood were scored once. The key set was scored twice: once for v1 (0.651) and once for v2, the current weights.
 
 | Check | Result | Gate | |
 |---|---|---|---|
 | tempo, GiantSteps v2, Acc1 (within 4%) | 0.691 (n=664) | librosa `beat_track` 0.363 + 0.10 = 0.463 | pass |
-| key, GiantSteps key, MIREX score | 0.651 (n=604) | 0.70 | fail |
+| key, GiantSteps key, MIREX score | 0.686 (n=604) | 0.70 | fail |
 | mood/theme, MTG-Jamendo split-0 test, macro ROC-AUC over 56 tags | 0.706 (n=4,231) | 0.75 | fail |
 | model size | 9.25 MB | 10 MB | pass |
 | one 3-minute song in a browser | about 90 ms in Node (onnxruntime-web, 1 thread); not measured in a browser | 1 s | not measured |
 
 Tempo Acc2 (octave errors allowed) is 0.875 on v2; on the original v1 annotations Acc1 is 0.618 and Acc2 0.810. Per-tag mood scores are in `gates.json`: the best are heavy (0.91), children (0.88) and fun (0.87); holiday, movie and melodic are below 0.5.
 
-The key and mood misses come from the teachers more than from training time. The DSP key teacher scored about 0.57 on validation, and the CLAP2-large mood teacher about 0.75, so the student can't go much past them with this data.
+The misses come from the teachers more than from training time. The CLAP2-large mood teacher scored about 0.75 on validation, so the student can't go much past that with this data.
+
+Version 2 (2026-12-22) only changes the key branch. The v1 model relabelled the training songs, averaging 16 crops and five transpositions, and I kept the half it was most sure of. On the development set (GiantSteps MTG key, 1,159 tracks) key went from 0.620 to 0.656, with a 95% interval of +0.019 to +0.054 for the gain. Tempo, mood, genre and the embedding are bit-identical to v1 in the FP32 ONNX file. The old weights are under the tag `v1` on Hugging Face.
 
 ## Files
 
@@ -78,7 +80,7 @@ Mood scores are z-scores against the training songs: above about 1 is a clear ta
 
 ## Training
 
-`bash run.sh all` (stages: data, baseline, train, eval, export) on an M4 MacBook Air (30,000 steps, batch 64, about 1.5 hours on the GPU, after several hours of CLAP2 teacher embeddings).
+`bash run.sh all` (stages: data, baseline, train, eval, export) on an M4 MacBook Air (30,000 steps, batch 64, about 1.5 hours on the GPU, after several hours of CLAP2 teacher embeddings). `bash run.sh key` then retrains the key branch for 10,000 steps, about 6 minutes plus relabelling.
 
 - Audio: 7,282 songs from the Free Music Archive whose licence is CC BY or CC0 (about 499 hours). Tracks under SA, ND or NC licences were left out. 6,512 for training, 630 for validation, split by artist.
 - Tempo and key: DSP teachers in `labels.py`, used only on songs where their own checks agree, plus 12,000 synthetic clips (`synth.py`) with an exact key and tempo.
@@ -89,7 +91,7 @@ Set up with `python3 -m venv .venv && source .venv/bin/activate && pip install -
 
 ## Limits
 
-- Key is right (MIREX-weighted) about 65% of the time on electronic dance music. Check it before you rely on it for DJ mixing.
+- Key scores 0.686 (MIREX-weighted, so near misses count partly) on electronic dance music. Check it before you rely on it for DJ mixing.
 - Mood tags are rough. Some tags are near chance (holiday, movie, melodic).
 - Tempo is the strong part, but half and double tempo still happen (Acc1 0.69 vs Acc2 0.88).
 - The test sets are electronic dance music (GiantSteps) and Jamendo songs; other music may score differently.

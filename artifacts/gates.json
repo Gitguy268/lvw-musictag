@@ -4,7 +4,7 @@
  "tempo_acc1_v1": 0.6174698795180723,
  "tempo_acc2_v1": 0.8102409638554217,
  "tempo_n": 664,
- "key_mirex": 0.6509933774834438,
+ "key_mirex": 0.6862582781456954,
  "key_n": 604,
  "mood_auc": 0.7064696886307281,
  "mood_n": 4231,
@@ -67,5 +67,6 @@
   "upbeat": 0.6477982668278921,
   "uplifting": 0.5905754449137871
  },
- "ckpt": "runs/main/best.pt"
+ "ckpt": "runs/key2/best.pt",
+ "key_mirex_v1": 0.6509933774834438
 }

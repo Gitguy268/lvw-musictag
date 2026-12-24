@@ -102,9 +102,10 @@ type Ort = typeof import('onnxruntime-web/wasm');
 type Session = import('onnxruntime-web/wasm').InferenceSession;
 
 // The model and the onnxruntime-web runtime are downloaded on first use and checked against these hashes.
+// The model URL names an exact Hub revision, so a new upload cannot break the hash check.
 export const MODEL_URL =
-  'https://huggingface.co/Lucasgitguy-co/LvW-MusicTag/resolve/main/lvw-musictag.onnx';
-export const MODEL_SHA256 = 'e0ba4f360451fc896d9df7185fa7727d66c72e675760f323814c498a3a2d80c3';
+  'https://huggingface.co/Lucasgitguy-co/LvW-MusicTag/resolve/78af4e832612d8f6258c7ebc123cbe93acf700cd/lvw-musictag.onnx';
+export const MODEL_SHA256 = '2edac35f99d84fc55f4fad833c54af46132562cb472a8befd18107868e07907d';
 export const WASM_URL =
   'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm';
 export const WASM_SHA256 = '4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d';
